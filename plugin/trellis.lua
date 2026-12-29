@@ -7,7 +7,8 @@ vim.filetype.add({
 })
 
 local ok_parsers, parsers = pcall(require, "nvim-treesitter.parsers")
-if ok_parsers then
+-- Only the frozen master branch of nvim-treesitter has this function.
+if ok_parsers and parsers.get_parser_configs then
   local parser_config = parsers.get_parser_configs()
   parser_config.trellis = vim.tbl_deep_extend("force", parser_config.trellis or {}, {
     install_info = {

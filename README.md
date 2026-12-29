@@ -14,9 +14,33 @@ repository (`spec/format.md` is the authoring guide).
 
 ---
 
+## How the two repositories depend on each other
+
+| Repository | Contains | Needs |
+|---|---|---|
+| `tree-sitter-trellis` (this one) | Grammar, generated parser, highlight queries and Go bindings | Nothing from `trellis` |
+| [`trellis`](https://github.com/norlinga/trellis) | CLI, linter, language server, MCP server and editor extension | A tagged version of this repository, set in its `go.mod` |
+
+To use the `trellis` command, install that repository only. Go downloads this
+grammar as a dependency. Clone this repository to change the syntax or to
+highlight `.trellis` files in an editor that uses tree-sitter.
+
+What you need depends on the task:
+
+| Task | Requirements |
+|---|---|
+| Use the parser from C or an editor | A C compiler and a tree-sitter runtime that supports ABI 15 |
+| Use the Go bindings | Go 1.23 or newer, cgo with a C compiler, and `github.com/tree-sitter/go-tree-sitter` v0.25.0 |
+| Change the grammar | The `tree-sitter` CLI 0.26.x, installed by `npm install` in this repository |
+
+Git tags such as `v0.1.0` mark the [releases](https://github.com/norlinga/tree-sitter-trellis/releases).
+The npm and crates.io registries do not have this package.
+
+---
+
 ## Status
 
-v0.1 — grammar slices 1, 2, 3, and 5 shipped; all **41 corpus tests pass**.
+v0.1.0 — grammar slices 1, 2, 3, and 5 shipped; all **41 corpus tests pass**.
 
 Slice 4 (sub-tokenization of step text — splitting `Given a User with a
 'valid' stripe_token` into typed sub-nodes) is intentionally deferred to the
@@ -48,31 +72,45 @@ binding-specific scaffolding — open an issue if you need one.
 
 ### As a tree-sitter grammar in your editor
 
-The grammar is not yet published to the `nvim-treesitter` parser registry.
-Until it is, point the parser at this repository directly.
+The parser registries of `nvim-treesitter`, Helix and Zed do not include this
+grammar, so point your editor at this repository.
 
-**Neovim** (with `nvim-treesitter`):
+**Neovim** with the `main` branch of `nvim-treesitter`, which needs Neovim 0.12
+or newer and the `tree-sitter` CLI:
 
 ```lua
-local parser_config = require("nvim-treesitter.parsers").get_parser_configs()
-parser_config.trellis = {
-  install_info = {
-    url = "https://github.com/norlinga/tree-sitter-trellis",
-    files = { "src/parser.c" },
-    branch = "main",
-  },
-  filetype = "trellis",
-}
--- :TSInstall trellis
+vim.filetype.add({ extension = { trellis = "trellis" } })
+vim.api.nvim_create_autocmd("User", {
+  pattern = "TSUpdate",
+  callback = function()
+    require("nvim-treesitter.parsers").trellis = {
+      install_info = {
+        url = "https://github.com/norlinga/tree-sitter-trellis",
+        queries = "queries/trellis",
+      },
+    }
+  end,
+})
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "trellis",
+  callback = function() vim.treesitter.start() end,
+})
+-- then: :TSInstall trellis
 ```
 
-`queries/highlights.scm` is bundled in the grammar repository and will be
-picked up automatically.
+**Neovim** with the frozen `master` branch of `nvim-treesitter`: install this
+repository as a plugin after `nvim-treesitter`, then run `:TSInstall trellis`.
+The plugin registers the file type and the parser, and supplies the queries in
+`queries/trellis/`. `:TSInstall` alone does not copy queries on that branch.
 
-**Helix, Zed, and other tree-sitter consumers**: point them at this
-repository, the grammar name `trellis`, and the highlight query at
-`queries/highlights.scm`. Each editor has its own configuration shape;
-upstreaming to their parser registries is in progress.
+**Helix, Zed and other tree-sitter consumers**: point them at this repository,
+the grammar name `trellis` and the query file `queries/highlights.scm`. Each
+editor has its own configuration format.
+
+**VS Code and Cursor** do not use tree-sitter. The
+[Trellis extension](https://github.com/norlinga/trellis/tree/main/editors/vscode)
+adds highlighting and the language server. The extension in `editors/vscode/`
+here adds highlighting only. Install one of them, not both.
 
 ### As a Go library
 
@@ -127,7 +165,7 @@ tree-sitter parse examples/create_subscription.rb.trellis
 
 Requires:
 
-- `tree-sitter` CLI 0.26.x
+- `tree-sitter` CLI 0.26.x (`npm install` adds it at `node_modules/.bin/tree-sitter`)
 - A C compiler (the generated `src/parser.c` is plain C99)
 - Go 1.23+ (only if exercising the Go bindings)
 
@@ -142,6 +180,16 @@ go test ./...                 # exercises the Go bindings
 `src/parser.c` and the rest of the generated parser are committed so that
 consumers don't need the `tree-sitter` CLI installed to build the bindings.
 Regenerate after every grammar change.
+
+### Release a version
+
+1. Set the same version in `package.json` and `tree-sitter.json`. The generated
+   parser contains this version, so run `tree-sitter generate` next.
+2. Run `tree-sitter test` and `go test ./...`, then commit and push.
+3. Tag the commit, for example `git tag -a v0.1.1 -m v0.1.1`, and push the tag.
+   Never move a published tag, because the Go module proxy keeps the first copy.
+4. In `trellis`, run `go get github.com/norlinga/tree-sitter-trellis@v0.1.1` and
+   `go mod tidy`, then run its tests.
 
 ---
 
@@ -158,11 +206,14 @@ src/                    # generated C parser (committed)
   tree_sitter/
 queries/
   highlights.scm        # editor syntax-highlighting queries
+  trellis/              # the same queries at the path that Neovim reads
 test/
   README.md             # rules for adding corpus fixtures
   corpus/               # tree-sitter-test-format fixtures, one file per slice
 bindings/
   go/                   # Go bindings entry point + smoke test
+plugin/, ftdetect/      # Neovim plugin files
+editors/vscode/         # VS Code extension with highlighting only
 examples/               # representative whole-file sidecars (one per supported language idiom)
 ```
 

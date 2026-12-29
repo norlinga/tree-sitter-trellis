@@ -1,6 +1,6 @@
 {
   "name": "tree-sitter-trellis",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "description": "Tree-sitter grammar for the Trellis sidecar specification format",
   "main": "bindings/node",
   "keywords": ["parser", "incremental", "tree-sitter", "trellis"],
